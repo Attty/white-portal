@@ -1,0 +1,474 @@
+<meta charset="utf-8">
+<title>Білий Портал — AR-камера</title>
+<style>
+  :root{
+    --bg:#0b0a12;
+    --glass:rgba(22,19,34,.62);
+    --stroke:rgba(255,255,255,.10);
+    --ink:#f2eefc;
+    --mut:#9a92b8;
+    --cy:#7ef0d4;
+    --vi:#a78bfa;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+    overflow:hidden;-webkit-tap-highlight-color:transparent;
+    user-select:none;-webkit-user-select:none;
+  }
+  #stage{position:fixed;inset:0}
+  #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* ---- стартовий екран ---- */
+  #start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:24px;background:var(--bg);overflow:hidden;z-index:10}
+  #start.gone{display:none}
+  .aurora{position:absolute;width:60vmax;height:60vmax;border-radius:50%;filter:blur(70px);
+    opacity:.45;pointer-events:none}
+  .a1{background:radial-gradient(circle,#3b1d6e,transparent 60%);top:-20vmax;left:-15vmax;
+    animation:drift 26s ease-in-out infinite alternate}
+  .a2{background:radial-gradient(circle,#0e5f52,transparent 60%);bottom:-25vmax;right:-18vmax;
+    animation:drift 31s ease-in-out infinite alternate-reverse}
+  .a3{background:radial-gradient(circle,#5e1d5a,transparent 62%);bottom:-15vmax;left:20vmax;opacity:.3;
+    animation:drift 40s ease-in-out infinite alternate}
+  @keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(9vmax,-6vmax) scale(1.15)}}
+  @media (prefers-reduced-motion:reduce){.aurora{animation:none}}
+
+  .card{position:relative;max-width:420px;width:100%;text-align:center;
+    display:flex;flex-direction:column;gap:18px;align-items:center}
+  .badge{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);
+    border:1px solid var(--stroke);padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.03)}
+  h1{margin:0;font-size:clamp(44px,13vw,64px);line-height:.98;font-weight:800;letter-spacing:-.02em;
+    background:linear-gradient(115deg,#ffffff 10%,var(--cy) 45%,var(--vi) 85%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;text-wrap:balance}
+  .lead{margin:0;color:var(--mut);font-size:16px;line-height:1.55;max-width:34ch}
+  .hint{margin:4px 0 0;font-size:12.5px;color:var(--mut);opacity:.85;max-width:38ch;line-height:1.5}
+
+  button{font:inherit;cursor:pointer;border:0;color:var(--ink);background:none}
+  button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+  .primary{width:100%;max-width:320px;padding:16px 24px;border-radius:999px;font-size:17px;font-weight:700;
+    color:#07100d;background:linear-gradient(115deg,var(--cy),#9ee8ff);
+    box-shadow:0 8px 30px rgba(126,240,212,.25);transition:transform .12s ease}
+  .primary:active{transform:scale(.97)}
+  .ghost{width:100%;max-width:320px;padding:14px 24px;border-radius:999px;font-size:15px;font-weight:600;
+    background:rgba(255,255,255,.06);border:1px solid var(--stroke);transition:transform .12s ease}
+  .ghost:active{transform:scale(.97)}
+
+  /* ---- HUD під час зйомки ---- */
+  #hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;
+    justify-content:space-between;z-index:5}
+  #hud[hidden]{display:none}
+  .topbar{display:flex;justify-content:space-between;align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 0}
+  .round{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:var(--glass);
+    border:1px solid var(--stroke);font-size:20px;line-height:1;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    display:flex;align-items:center;justify-content:center}
+  .brand{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.78);
+    text-shadow:0 1px 8px rgba(0,0,0,.5)}
+  .tray{pointer-events:auto;margin:0 10px calc(env(safe-area-inset-bottom,0px) + 12px);
+    background:var(--glass);border:1px solid var(--stroke);border-radius:22px;padding:12px;
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    display:flex;flex-direction:column;gap:10px}
+  .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;
+    background:rgba(255,255,255,.07);border:1px solid var(--stroke);font-size:14px;font-weight:600;
+    white-space:nowrap}
+  .chip.active{background:linear-gradient(115deg,rgba(126,240,212,.22),rgba(167,139,250,.22));
+    border-color:rgba(126,240,212,.6)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--c,#fff);box-shadow:0 0 8px var(--c,#fff)}
+  .dot.rainbow{background:conic-gradient(#f43f5e,#f59e0b,#84cc16,#22d3ee,#6366f1,#d946ef,#f43f5e);
+    box-shadow:0 0 8px #fff}
+  .sliderRow{display:flex;align-items:center;gap:12px;padding:0 4px}
+  .slabel{font-size:12px;color:var(--mut);white-space:nowrap;letter-spacing:.02em}
+  input[type=range]{flex:1;accent-color:var(--cy);min-width:0}
+
+  #toast{position:absolute;top:calc(env(safe-area-inset-top,0px) + 70px);left:50%;
+    transform:translateX(-50%);max-width:88%;background:rgba(20,16,28,.92);
+    border:1px solid var(--stroke);padding:12px 18px;border-radius:14px;font-size:14px;
+    line-height:1.45;z-index:50;text-align:center;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  #toast[hidden]{display:none}
+</style>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+
+  <div id="hud" hidden>
+    <div class="topbar">
+      <button id="btnBack" class="round" title="Назад">←</button>
+      <div class="brand">Білий Портал</div>
+      <button id="btnFlip" class="round" title="Змінити камеру">⟲</button>
+    </div>
+    <div class="tray">
+      <div class="chips" id="chips">
+        <button class="chip active" data-fx="0"><span class="dot" style="--c:#a78bfa"></span>Космос</button>
+        <button class="chip" data-fx="1"><span class="dot" style="--c:#34d399"></span>Матриця</button>
+        <button class="chip" data-fx="2"><span class="dot rainbow"></span>Веселка</button>
+        <button class="chip" data-fx="3"><span class="dot" style="--c:#fb923c"></span>Вогонь</button>
+        <button class="chip" data-fx="4"><span class="dot" style="--c:#67e8f9"></span>Плазма</button>
+      </div>
+      <div class="sliderRow">
+        <span class="slabel">Чутливість до білого</span>
+        <input type="range" id="thr" min="0.55" max="0.95" step="0.01" value="0.78">
+      </div>
+    </div>
+  </div>
+
+  <div id="start">
+    <div class="aurora a1"></div><div class="aurora a2"></div><div class="aurora a3"></div>
+    <div class="card">
+      <div class="badge">AR-камера · без застосунку</div>
+      <h1>Білий Портал</h1>
+      <p class="lead">Наведи камеру — і все біле в кадрі (папір, чашка, стіна) стане вікном в інший вимір.</p>
+      <button id="btnCam" class="primary">Увімкнути камеру</button>
+      <button id="btnDemo" class="ghost">Демо без камери</button>
+      <p class="hint">Відео обробляється локально у твоєму браузері й нікуди не надсилається.</p>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const canvas = $('#gl'), startEl = $('#start'), hud = $('#hud');
+const thrEl = $('#thr'), btnFlip = $('#btnFlip');
+
+let toastTimer = 0;
+function toast(msg, ms){
+  const el = $('#toast');
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms || 4500);
+}
+
+const gl = canvas.getContext('webgl', {antialias:false, alpha:false, preserveDrawingBuffer:false});
+if (!gl) { toast('На жаль, WebGL недоступний у цьому браузері.'); return; }
+
+const VERT = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.0,1.0); }`;
+
+const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform float uTime;
+uniform float uTh;
+uniform float uMirror;
+uniform int uEffect;
+uniform vec2 uScale;
+uniform vec2 uRes;
+
+float h11(float p){ p=fract(p*0.1031); p*=p+33.33; p*=p+p; return fract(p); }
+float h21(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vnoise(vec2 p){
+  vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
+  float a=h21(i); float b=h21(i+vec2(1.0,0.0));
+  float c=h21(i+vec2(0.0,1.0)); float d=h21(i+vec2(1.0,1.0));
+  return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+}
+float fbm(vec2 p){
+  float v=0.0; float a=0.5;
+  for(int i=0;i<5;i++){ v+=a*vnoise(p); p=p*2.03+vec2(17.13,9.31); a*=0.5; }
+  return v;
+}
+vec3 hsv2rgb(vec3 c){
+  vec4 K=vec4(1.0,2.0/3.0,1.0/3.0,3.0);
+  vec3 p=abs(fract(c.xxx+K.xyz)*6.0-K.www);
+  return c.z*mix(K.xxx, clamp(p-K.xxx,0.0,1.0), c.y);
+}
+
+vec3 efCosmos(vec2 uv, float t){
+  float ar=uRes.x/uRes.y;
+  vec2 p=vec2(uv.x*ar, uv.y)*2.6;
+  float n1=fbm(p+vec2(t*0.10,-t*0.06));
+  float n2=fbm(p*1.8+vec2(-t*0.06,t*0.045)+n1*1.5);
+  vec3 col=mix(vec3(0.03,0.01,0.10), vec3(0.28,0.07,0.50), smoothstep(0.25,0.80,n1));
+  col=mix(col, vec3(0.90,0.30,0.65), smoothstep(0.55,0.90,n2)*0.65);
+  col+=vec3(0.15,0.35,0.85)*smoothstep(0.62,0.95,n1)*0.55;
+  vec2 sp=uv*uRes/4.0;
+  float s=h21(floor(sp));
+  float star=smoothstep(0.993,1.0,s);
+  float tw=0.55+0.45*sin(t*3.0+s*47.0);
+  col+=vec3(1.0)*star*tw;
+  return col;
+}
+
+vec3 efMatrix(vec2 uv, float t){
+  float ar=uRes.x/uRes.y;
+  vec2 g=vec2(30.0*ar, 30.0);
+  vec2 p=uv*g;
+  float colId=floor(p.x);
+  float spd=0.10+0.25*h11(colId+13.7);
+  float head=fract(h11(colId*7.77)-t*spd);
+  float d=fract(uv.y-head);
+  float trail=pow(1.0-d,3.0);
+  float headI=1.0-smoothstep(0.0,0.05,d);
+  float tick=floor(t*7.0);
+  float glyph=0.25+0.75*step(0.35,h21(vec2(colId*1.31+tick*0.173, floor(p.y)*1.77)));
+  vec2 f=fract(p);
+  float cell=step(0.12,f.x)*step(f.x,0.88)*step(0.10,f.y)*step(f.y,0.82);
+  vec3 col=vec3(0.10,0.95,0.35)*trail*glyph*cell;
+  col+=vec3(0.75,1.0,0.82)*headI*glyph*cell;
+  col+=vec3(0.0,0.07,0.02);
+  return col;
+}
+
+vec3 efRainbow(vec2 uv, float t){
+  float n=fbm(uv*3.0+vec2(t*0.15,-t*0.10));
+  float hue=fract(uv.x*0.5+uv.y*0.35+t*0.08+n*0.35);
+  vec3 col=hsv2rgb(vec3(hue,0.72,1.0));
+  col+=vec3(0.25)*smoothstep(0.60,0.90,n);
+  return col;
+}
+
+vec3 efFire(vec2 uv, float t){
+  float ar=uRes.x/uRes.y;
+  vec2 p=vec2(uv.x*ar,uv.y)*3.0;
+  float n=fbm(p*1.8+vec2(0.0,-t*1.6));
+  float v=clamp(n*(1.55-uv.y*1.05)*1.5-0.18, 0.0, 1.0);
+  return vec3(v*1.55, v*v*1.15, v*v*v*0.55);
+}
+
+vec3 efPlasma(vec2 uv, float t){
+  float ar=uRes.x/uRes.y;
+  vec2 p=vec2(uv.x*ar,uv.y)*5.0;
+  float v=sin(p.x+t)+sin(p.y+t*1.31)+sin((p.x+p.y)*0.72+t*0.8)
+        +sin(length(p-vec2(ar*2.5,2.5))*1.15-t*1.1);
+  vec3 col=0.55+0.45*vec3(sin(v*1.1), sin(v*1.1+2.09), sin(v*1.1+4.18));
+  return pow(col, vec3(1.15));
+}
+
+void main(){
+  vec2 suv=vUv;
+  vec2 tuv=0.5+(suv-0.5)*uScale;
+  tuv.x=mix(tuv.x, 1.0-tuv.x, uMirror);
+  vec3 cam=texture2D(uTex, tuv).rgb;
+  float lum=dot(cam, vec3(0.2126,0.7152,0.0722));
+  float mx=max(max(cam.r,cam.g),cam.b);
+  float mn=min(min(cam.r,cam.g),cam.b);
+  float sat=mx-mn;
+  float m=smoothstep(uTh-0.07, uTh+0.05, lum)*(1.0-smoothstep(0.15,0.34,sat));
+  vec3 fx;
+  if(uEffect==0) fx=efCosmos(suv,uTime);
+  else if(uEffect==1) fx=efMatrix(suv,uTime);
+  else if(uEffect==2) fx=efRainbow(suv,uTime);
+  else if(uEffect==3) fx=efFire(suv,uTime);
+  else fx=efPlasma(suv,uTime);
+  vec3 col=mix(cam, fx, m);
+  float edge=m*(1.0-m)*4.0;
+  col+=vec3(0.45,0.90,1.0)*edge*edge*0.55;
+  gl_FragColor=vec4(col,1.0);
+}`;
+
+function compile(type, src){
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS))
+    throw new Error('Shader: ' + gl.getShaderInfoLog(sh));
+  return sh;
+}
+
+let U = {};
+try {
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+    throw new Error('Link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  ['uTex','uTime','uTh','uMirror','uEffect','uScale','uRes'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  gl.uniform1i(U.uTex, 0);
+} catch (e) {
+  toast('Помилка графіки: ' + e.message, 9000);
+  return;
+}
+
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0,0,0,255]));
+
+// ---- стан ----
+let mode = null;            // null | 'cam' | 'demo'
+let stream = null, video = null;
+let facing = 'environment';
+let effect = 0;
+let srcW = 1, srcH = 1;
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h){
+    canvas.width = w; canvas.height = h;
+    gl.viewport(0, 0, w, h);
+  }
+}
+
+// ---- камера ----
+function stopStream(){
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video = null;
+}
+function camErrText(e){
+  const n = (e && e.name) || '';
+  if (n === 'NotAllowedError' || n === 'SecurityError')
+    return 'Доступ до камери заборонено. У Safari: кнопка «аА» в адресному рядку → Налаштування сайту → Камера → Дозволити.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError')
+    return 'Камеру не знайдено на цьому пристрої. Спробуй «Демо без камери».';
+  return 'Не вдалося відкрити камеру (' + (n || 'невідома помилка') + '). Спробуй демо-режим.';
+}
+async function startCam(f){
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+    toast('Цей браузер не дає доступу до камери (потрібен HTTPS). Спробуй демо-режим.');
+    return false;
+  }
+  stopStream();
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: f }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+  } catch (e) { toast(camErrText(e), 7000); return false; }
+  stream = s;
+  video = document.createElement('video');
+  video.setAttribute('playsinline', '');
+  video.playsInline = true; video.muted = true; video.autoplay = true;
+  video.srcObject = s;
+  try { await video.play(); } catch (e) {}
+  facing = f;
+  mode = 'cam';
+  return true;
+}
+
+// ---- демо-сцена (кімната з білими предметами) ----
+const demoC = document.createElement('canvas');
+demoC.width = 960; demoC.height = 720;
+const dctx = demoC.getContext('2d');
+function drawDemo(t){
+  const c = dctx, W = 960, H = 720;
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#585d66'); g.addColorStop(0.65, '#3f434b'); g.addColorStop(1, '#2e3138');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // стіл
+  c.fillStyle = '#4a3f33'; c.fillRect(0, H*0.68, W, H*0.32);
+  c.fillStyle = '#5a4c3b'; c.fillRect(0, H*0.68, W, 12);
+  // картина (не біла — не має перетворюватись)
+  c.fillStyle = '#20232a'; c.fillRect(90, 110, 180, 140);
+  c.fillStyle = '#8a3038'; c.fillRect(104, 124, 152, 112);
+  // рослина
+  c.fillStyle = '#7a4a2e'; c.fillRect(816, 430, 60, 70);
+  c.fillStyle = '#3c6b45';
+  [[810,410,42],[850,380,46],[886,414,38],[846,430,40]].forEach(b => {
+    c.beginPath(); c.arc(b[0], b[1], b[2], 0, 6.283); c.fill();
+  });
+  // білий аркуш паперу
+  c.save();
+  c.translate(430, 565);
+  c.rotate(Math.sin(t*0.6)*0.06 - 0.05);
+  c.fillStyle = '#f7f6f2'; c.fillRect(-150, -95, 300, 190);
+  c.fillStyle = '#d9d7cf';
+  for (let i = 0; i < 6; i++) c.fillRect(-120, -65 + i*26, 240 - (i%3)*45, 6);
+  c.restore();
+  // біла чашка
+  c.fillStyle = '#fbfbf9'; c.fillRect(672, 522, 78, 88);
+  c.strokeStyle = '#fbfbf9'; c.lineWidth = 12;
+  c.beginPath(); c.arc(758, 566, 26, -1.2, 1.2); c.stroke();
+  // біла кулька, що стрибає
+  const by = 300 - Math.abs(Math.sin(t*1.8))*170;
+  c.fillStyle = 'rgba(0,0,0,.22)';
+  c.beginPath(); c.ellipse(620, 322, 34, 9, 0, 0, 6.283); c.fill();
+  c.fillStyle = '#ffffff';
+  c.beginPath(); c.arc(620, by, 32, 0, 6.283); c.fill();
+}
+
+// ---- головний цикл ----
+const t0 = performance.now();
+function frame(){
+  requestAnimationFrame(frame);
+  resize();
+  const t = (performance.now() - t0) * 0.001;
+  let src = null;
+  if (mode === 'cam' && video && video.readyState >= 2){
+    src = video; srcW = video.videoWidth || 1; srcH = video.videoHeight || 1;
+  } else if (mode === 'demo'){
+    drawDemo(t); src = demoC; srcW = 960; srcH = 720;
+  }
+  if (src){
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  }
+  const ca = canvas.width / canvas.height, sa = srcW / srcH;
+  let sx = 1, sy = 1;
+  if (sa > ca) sx = ca / sa; else sy = sa / ca;
+  gl.uniform2f(U.uScale, sx, sy);
+  gl.uniform1f(U.uMirror, (mode === 'cam' && facing === 'user') ? 1 : 0);
+  gl.uniform1f(U.uTime, t);
+  gl.uniform1f(U.uTh, parseFloat(thrEl.value));
+  gl.uniform1i(U.uEffect, effect);
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+requestAnimationFrame(frame);
+
+// ---- керування ----
+function enterHud(){
+  startEl.classList.add('gone');
+  hud.hidden = false;
+  btnFlip.style.display = (mode === 'cam') ? '' : 'none';
+}
+$('#btnCam').addEventListener('click', async () => {
+  if (await startCam(facing)) enterHud();
+});
+$('#btnDemo').addEventListener('click', () => {
+  mode = 'demo';
+  enterHud();
+  toast('Демо-сцена: білий папір, чашка й кулька стають порталом.', 3500);
+});
+btnFlip.addEventListener('click', async () => {
+  const nf = (facing === 'environment') ? 'user' : 'environment';
+  await startCam(nf);
+});
+$('#btnBack').addEventListener('click', () => {
+  stopStream();
+  mode = null;
+  hud.hidden = true;
+  startEl.classList.remove('gone');
+});
+$('#chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  effect = parseInt(b.dataset.fx, 10) || 0;
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === b));
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && mode === 'cam' && video) video.play().catch(() => {});
+});
+})();
+</script>
